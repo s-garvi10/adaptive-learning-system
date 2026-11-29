@@ -4,7 +4,7 @@ import {
   Search, Bell, MessageSquare, Menu, X,
   LayoutDashboard, Map, BookOpen, BarChart2,
   ClipboardList, LineChart, Zap, User, Settings,
-  GraduationCap, ShieldCheck, Send
+  ShieldCheck, Send
 } from 'lucide-react'
 import Avatar from './Avatar'
 import { api } from '../api/client'
@@ -301,14 +301,11 @@ export default function Navbar() {
               <Link to="/profile" className="navbar__dropdown-item">
                 <User size={14} /> Profile
               </Link>
-              <Link to="/teacher" className="navbar__dropdown-item">
-                <GraduationCap size={14} /> Teacher View
-              </Link>
-              <Link to="/admin" className="navbar__dropdown-item">
-                <ShieldCheck size={14} /> Admin View
-              </Link>
               <Link to="/settings" className="navbar__dropdown-item">
                 <Settings size={14} /> Settings
+              </Link>
+              <Link to="/admin-login" className="navbar__dropdown-item">
+                <ShieldCheck size={14} /> Admin Login
               </Link>
             </div>
           </div>
@@ -347,14 +344,11 @@ export default function Navbar() {
           <NavLink to="/profile" className="navbar__mobile-link" onClick={() => setMenuOpen(false)}>
             <User size={16} /> Profile
           </NavLink>
-          <NavLink to="/teacher" className="navbar__mobile-link" onClick={() => setMenuOpen(false)}>
-            <GraduationCap size={16} /> Teacher View
-          </NavLink>
-          <NavLink to="/admin" className="navbar__mobile-link" onClick={() => setMenuOpen(false)}>
-            <ShieldCheck size={16} /> Admin View
-          </NavLink>
           <NavLink to="/settings" className="navbar__mobile-link" onClick={() => setMenuOpen(false)}>
             <Settings size={16} /> Settings
+          </NavLink>
+          <NavLink to="/admin-login" className="navbar__mobile-link" onClick={() => setMenuOpen(false)}>
+            <ShieldCheck size={16} /> Admin Login
           </NavLink>
         </div>
       )}

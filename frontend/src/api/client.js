@@ -85,12 +85,29 @@ export const api = {
   getSettings: () => request('/settings'),
   updateSettings: (data) =>
     request('/settings', { method: 'PUT', body: JSON.stringify(data) }),
-  getTeacherDashboard: () => request('/teacher/dashboard'),
-  nudgeStudent: (id) => request(`/teacher/students/${id}/nudge`, { method: 'POST' }),
-  getAdminDashboard: () => request('/admin/dashboard'),
-  createAdminUser: (data) =>
-    request('/admin/users', { method: 'POST', body: JSON.stringify(data) }),
-  deleteAdminUser: (id) => request(`/admin/users/${id}`, { method: 'DELETE' }),
+  getStudentPlan: () => request('/student/plan'),
+  updateStudentPlan: (data) =>
+    request('/student/plan', { method: 'PUT', body: JSON.stringify(data) }),
+  adminLogin: (email, password) =>
+    request('/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  adminLogout: (token) =>
+    request('/admin/logout', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }),
+  getAdminStudents: (token) =>
+    request('/admin/students', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }),
+  guideStudent: (studentId, data, token) =>
+    request(`/admin/students/${studentId}/guide`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: JSON.stringify(data),
+    }),
   search: (q) => request(`/search?q=${encodeURIComponent(q)}`),
   getNotifications: () => request('/notifications'),
   markNotificationsRead: () => request('/notifications/read', { method: 'POST' }),

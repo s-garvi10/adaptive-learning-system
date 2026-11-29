@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Map, BookOpen, BarChart2, ClipboardList,
-  LineChart, Zap, User, Settings, GraduationCap, ShieldCheck,
+  LineChart, Zap, Settings, ShieldCheck,
   Search, Bell, MessageSquare, Menu, X, Send
 } from 'lucide-react'
 import Avatar from '../components/Avatar'
@@ -14,16 +14,15 @@ const primaryNav = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/learning-path', label: 'Path', icon: Map },
   { to: '/resources', label: 'My Courses', icon: BookOpen },
-  { to: '/progress', label: 'Progress', icon: BarChart2 },
+  { to: '/progress', label: 'Progress & Plan', icon: BarChart2 },
   { to: '/assignments', label: 'Assignments', icon: ClipboardList },
   { to: '/analytics', label: 'Analytics', icon: LineChart },
   { to: '/practice', label: 'Practice', icon: Zap },
 ]
 
 const bottomNav = [
-  { to: '/teacher', label: 'Teacher View', icon: GraduationCap },
-  { to: '/admin', label: 'Admin View', icon: ShieldCheck },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/admin-login', label: 'Admin Login', icon: ShieldCheck },
 ]
 
 export default function AppLayout() {

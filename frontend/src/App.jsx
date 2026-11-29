@@ -9,13 +9,15 @@ import Analytics from './pages/Analytics'
 import Practice from './pages/Practice'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
-import TeacherDashboard from './pages/TeacherDashboard'
-import AdminDashboard from './pages/AdminDashboard'
+import AdminLogin from './pages/AdminLogin'
+import AdminPortal from './pages/AdminPortal'
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/admin-login" element={<AdminLogin />} />
+        <Route path="/admin-portal" element={<AdminPortal />} />
         <Route path="/" element={<AppLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
@@ -27,8 +29,6 @@ export default function App() {
           <Route path="practice" element={<Practice />} />
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
-          <Route path="teacher" element={<TeacherDashboard />} />
-          <Route path="admin" element={<AdminDashboard />} />
         </Route>
       </Routes>
     </BrowserRouter>

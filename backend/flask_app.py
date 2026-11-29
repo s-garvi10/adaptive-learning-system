@@ -310,75 +310,228 @@ def settings():
         conn.close()
 
 
-@app.get("/api/teacher/dashboard")
-def teacher_dashboard():
+ADMIN_TOKENS = set()
+ADMIN_CREDENTIALS = {
+    "admin@eduadapt.ai": {"password": "admin123", "name": "Aarav Joshi"},
+    "aarav.joshi@eduadapt.ai": {"password": "admin123", "name": "Aarav Joshi"},
+}
+
+
+def _require_admin():
+    auth = request.headers.get("Authorization", "")
+    token = auth.replace("Bearer ", "").strip() if auth.startswith("Bearer ") else request.headers.get("X-Admin-Token", "").strip()
+    if not token or token not in ADMIN_TOKENS:
+        return False
+    return True
+
+
+def _build_student_detail(s, conn):
+    """Build enriched progress & plan breakdown for any student in the directory."""
+    is_primary = s["id"] == 1
+    if is_primary:
+        prof = get_kv(conn, "student_profile") or {}
+        plan = get_kv(conn, "student_plan") or {}
+        subj_prog = get_kv(conn, "subject_progress") or []
+        weekly = get_kv(conn, "weekly_study") or []
+        return {
+            "id": s["id"],
+            "name": prof.get("fullName", s["name"]),
+            "email": prof.get("email", s["email"]),
+            "progress": s["progress"],
+            "mastery": prof.get("overallMastery", s["mastery"]),
+            "lastActivity": s["last_activity"],
+            "status": s["status"],
+            "streak": prof.get("streak", s["streak"]),
+            "pace": plan.get("pace", "Balanced"),
+            "dailyTargetMinutes": plan.get("dailyTargetMinutes", 180),
+            "focusSubjects": plan.get("focusSubjects", ["Mathematics", "Programming"]),
+            "goals": plan.get("goals", prof.get("goals", [])),
+            "subjectProgress": subj_prog,
+            "weeklyStudyData": weekly,
+            "weakTopics": ["Organic Functional Groups", "Discriminant Analysis"],
+        }
+    # Deterministic per-student subject breakdown derived from their mastery/progress
+    m = s["mastery"]
+    subj_prog = [
+        {"subject": "Mathematics", "mastery": min(99, max(25, m + 4)), "lessons": 18, "completed": max(2, round(18 * s["progress"] / 100))},
+        {"subject": "Physics", "mastery": min(99, max(25, m - 5)), "lessons": 16, "completed": max(2, round(16 * s["progress"] / 100))},
+        {"subject": "Chemistry", "mastery": min(99, max(25, m - 2)), "lessons": 15, "completed": max(2, round(15 * s["progress"] / 100))},
+        {"subject": "Programming", "mastery": min(99, max(25, m + 7)), "lessons": 20, "completed": max(2, round(20 * s["progress"] / 100))},
+    ]
+    weak_topics = [f"{sp['subject']} Core Concepts" for sp in subj_prog if sp["mastery"] < 70] or ["Advanced Problem Solving"]
+    return {
+        "id": s["id"],
+        "name": s["name"],
+        "email": s["email"],
+        "progress": s["progress"],
+        "mastery": s["mastery"],
+        "lastActivity": s["last_activity"],
+        "status": s["status"],
+        "streak": s["streak"],
+        "pace": "Relaxed" if s["status"] == "at-risk" else "Balanced" if s["status"] == "needs-attention" else "Intensive",
+        "dailyTargetMinutes": 120 if s["status"] == "at-risk" else 180,
+        "focusSubjects": [sp["subject"] for sp in sorted(subj_prog, key=lambda x: x["mastery"])[:2]],
+        "goals": [f"Reach {min(95, m + 15)}% overall mastery", f"Maintain {max(7, s['streak'] + 5)}-day streak"],
+        "subjectProgress": subj_prog,
+        "weeklyStudyData": [
+            {"day": d, "hours": round(max(0.5, (s["progress"] / 40.0) + (i % 3) * 0.4), 1)}
+            for i, d in enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+        ],
+        "weakTopics": weak_topics,
+    }
+
+
+@app.route("/api/student/plan", methods=["GET", "PUT"])
+def student_plan():
     conn = get_connection()
     try:
-        students = conn.execute("SELECT * FROM teacher_students ORDER BY id ASC").fetchall()
-        student_list = [
-            {"id": s["id"], "name": s["name"], "email": s["email"], "progress": s["progress"], "mastery": s["mastery"], "lastActivity": s["last_activity"], "status": s["status"], "streak": s["streak"]}
-            for s in students
-        ]
-        avg_m = round(sum(s["mastery"] for s in student_list) / max(1, len(student_list)))
-        at_risk = sum(1 for s in student_list if s["status"] == "at-risk")
+        if request.method == "GET":
+            plan = get_kv(conn, "student_plan") or {}
+            profile = get_kv(conn, "student_profile") or {}
+            guidance_rows = conn.execute(
+                "SELECT id, admin_name, message, recommended_pace, recommended_subject, created_at "
+                "FROM student_guidance WHERE student_id = 1 ORDER BY id DESC LIMIT 10"
+            ).fetchall()
+            return jsonify({
+                "plan": plan,
+                "profile": profile,
+                "guidance": [dict(g) for g in guidance_rows],
+            })
+
+        data = request.get_json(force=True) or {}
+        plan = get_kv(conn, "student_plan") or {}
+        for k in ("dailyTargetMinutes", "pace", "preferredSchedule", "preferredModality", "focusSubjects", "weeklyGoalHours", "customNotes", "goals", "modulePriorities"):
+            if k in data and data[k] is not None:
+                plan[k] = data[k]
+        set_kv(conn, "student_plan", plan)
+
+        profile = get_kv(conn, "student_profile") or {}
+        if "dailyTargetMinutes" in plan:
+            mins = int(plan["dailyTargetMinutes"])
+            profile["studyTargetMinutes"] = mins
+            profile["studyTarget"] = format_minutes(mins)
+        if "preferredModality" in plan:
+            profile["preferredModality"] = plan["preferredModality"]
+        if "focusSubjects" in plan:
+            profile["preferredSubjects"] = plan["focusSubjects"]
+        if "preferredSchedule" in plan:
+            profile["studySchedule"] = plan["preferredSchedule"]
+        if "goals" in plan:
+            profile["goals"] = plan["goals"]
+        set_kv(conn, "student_profile", profile)
+
+        sett = get_kv(conn, "settings") or {}
+        if "dailyTargetMinutes" in plan:
+            sett["dailyStudyGoalMinutes"] = int(plan["dailyTargetMinutes"])
+        if "preferredModality" in plan:
+            sett["preferredModality"] = plan["preferredModality"]
+        set_kv(conn, "settings", sett)
+
+        record_telemetry(
+            conn,
+            "PLAN_UPDATED",
+            ", ".join(plan.get("focusSubjects", ["General"])) or "General",
+            f"Updated study plan: {plan.get('pace', 'Balanced')} pace, {plan.get('dailyTargetMinutes', 180)}m/day",
+            "Plan personalized",
+        )
+        conn.commit()
+        return jsonify({"status": "saved", "plan": plan, "profile": profile})
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/login")
+def admin_login():
+    import secrets
+    payload = request.get_json(force=True) or {}
+    email = (payload.get("email") or "").strip().lower()
+    password = payload.get("password") or ""
+    cred = ADMIN_CREDENTIALS.get(email)
+    if not cred or cred["password"] != password:
+        return jsonify({"detail": "Invalid admin email or password"}), 401
+    token = secrets.token_hex(24)
+    ADMIN_TOKENS.add(token)
+    return jsonify({
+        "token": token,
+        "admin": {"name": cred["name"], "email": email, "role": "admin"},
+    })
+
+
+@app.post("/api/admin/logout")
+def admin_logout():
+    auth = request.headers.get("Authorization", "")
+    token = auth.replace("Bearer ", "").strip() if auth.startswith("Bearer ") else request.headers.get("X-Admin-Token", "").strip()
+    ADMIN_TOKENS.discard(token)
+    return jsonify({"status": "logged_out"})
+
+
+@app.get("/api/admin/students")
+def admin_students():
+    if not _require_admin():
+        return jsonify({"detail": "Admin authentication required"}), 401
+    conn = get_connection()
+    try:
+        rows = conn.execute("SELECT * FROM teacher_students ORDER BY id ASC").fetchall()
+        students = [_build_student_detail(s, conn) for s in rows]
+        guidance_rows = conn.execute("SELECT * FROM student_guidance ORDER BY id DESC LIMIT 30").fetchall()
+        avg_m = round(sum(s["mastery"] for s in students) / max(1, len(students)))
+        at_risk = sum(1 for s in students if s["status"] == "at-risk")
         return jsonify({
-            "kpis": [
-                {"label": "Total Students", "value": str(len(student_list)), "icon": "Users", "trend": "+3 this month"},
-                {"label": "Average Performance", "value": f"{avg_m}%", "icon": "TrendingUp", "trend": "+5% vs last month"},
-                {"label": "Students At Risk", "value": str(at_risk), "icon": "AlertTriangle", "trend": f"{at_risk} need immediate help", "alert": at_risk > 0},
-                {"label": "Active Assignments", "value": "3", "icon": "ClipboardList", "trend": "Due this week"},
-            ],
-            "students": student_list,
+            "kpis": {
+                "totalStudents": len(students),
+                "averageMastery": avg_m,
+                "atRiskCount": at_risk,
+                "guidanceSent": conn.execute("SELECT COUNT(*) FROM student_guidance").fetchone()[0],
+            },
+            "students": students,
+            "guidanceHistory": [dict(g) for g in guidance_rows],
         })
     finally:
         conn.close()
 
 
-@app.post("/api/teacher/students/<int:student_id>/nudge")
-def nudge_student(student_id: int):
+@app.post("/api/admin/students/<int:student_id>/guide")
+def admin_guide_student(student_id: int):
+    if not _require_admin():
+        return jsonify({"detail": "Admin authentication required"}), 401
+    payload = request.get_json(force=True) or {}
+    message = (payload.get("message") or "").strip()
+    if not message:
+        return jsonify({"detail": "Guidance message is required"}), 400
+    rec_pace = (payload.get("recommended_pace") or "").strip()
+    rec_subj = (payload.get("recommended_subject") or "").strip()
+    admin_name = payload.get("admin_name") or "Aarav Joshi (Admin)"
     conn = get_connection()
     try:
         row = conn.execute("SELECT id, name FROM teacher_students WHERE id = ?", (student_id,)).fetchone()
         if not row:
             return jsonify({"detail": "Student not found"}), 404
-        conn.execute("UPDATE teacher_students SET last_nudged = datetime('now') WHERE id = ?", (student_id,))
+        cur = conn.execute(
+            "INSERT INTO student_guidance (student_id, student_name, admin_name, message, recommended_pace, recommended_subject) VALUES (?, ?, ?, ?, ?, ?)",
+            (student_id, row["name"], admin_name, message, rec_pace, rec_subj),
+        )
+        if student_id == 1:
+            conn.execute(
+                "INSERT INTO notifications (title, message, time_label, is_read) VALUES (?, ?, ?, 0)",
+                ("New Guidance from Admin", message[:140], "Just now"),
+            )
+            conn.execute(
+                "INSERT INTO messages (sender, role, content, time_label) VALUES (?, ?, ?, ?)",
+                (admin_name, "Admin Mentor", message, "Just now"),
+            )
         conn.commit()
-        return jsonify({"status": "nudged", "student": row["name"]})
-    finally:
-        conn.close()
-
-
-@app.get("/api/admin/dashboard")
-def admin_dashboard():
-    conn = get_connection()
-    try:
         return jsonify({
-            "stats": get_kv(conn, "admin_stats"),
-            "users": [dict(u) for u in conn.execute("SELECT * FROM admin_users ORDER BY id DESC").fetchall()],
+            "status": "sent",
+            "guidance": {
+                "id": cur.lastrowid,
+                "student_id": student_id,
+                "student_name": row["name"],
+                "admin_name": admin_name,
+                "message": message,
+                "recommended_pace": rec_pace,
+                "recommended_subject": rec_subj,
+            },
         })
-    finally:
-        conn.close()
-
-
-@app.post("/api/admin/users")
-def admin_create_user():
-    payload = request.get_json(force=True) or {}
-    conn = get_connection()
-    try:
-        cur = conn.execute("INSERT INTO admin_users (name, email, role) VALUES (?, ?, ?)", (payload["name"], payload["email"], payload.get("role", "student")))
-        conn.commit()
-        return jsonify({"id": cur.lastrowid, "name": payload["name"], "email": payload["email"], "role": payload.get("role", "student")})
-    finally:
-        conn.close()
-
-
-@app.delete("/api/admin/users/<int:user_id>")
-def admin_delete_user(user_id: int):
-    conn = get_connection()
-    try:
-        conn.execute("DELETE FROM admin_users WHERE id = ?", (user_id,))
-        conn.commit()
-        return jsonify({"deleted": user_id})
     finally:
         conn.close()
 
@@ -451,4 +604,5 @@ def serve_spa(path: str):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8000, debug=True)
+    import os
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 8001)), debug=True)

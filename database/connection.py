@@ -149,12 +149,57 @@ def init_db() -> None:
             content TEXT NOT NULL,
             time_label TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS student_guidance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id INTEGER NOT NULL,
+            student_name TEXT NOT NULL,
+            admin_name TEXT NOT NULL DEFAULT 'Admin Mentor',
+            message TEXT NOT NULL,
+            recommended_pace TEXT DEFAULT '',
+            recommended_subject TEXT DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
         """
     )
 
     cur.execute("SELECT COUNT(*) FROM kv_store")
     if cur.fetchone()[0] == 0:
         seed_data(cur)
+
+    # Ensure student_plan exists in kv_store for existing databases
+    cur.execute("SELECT COUNT(*) FROM kv_store WHERE key = 'student_plan'")
+    if cur.fetchone()[0] == 0:
+        default_plan = {
+            "dailyTargetMinutes": 180,
+            "pace": "Balanced",
+            "preferredSchedule": "Evenings, 6–9 PM",
+            "preferredModality": "Visual",
+            "focusSubjects": ["Mathematics", "Programming"],
+            "weeklyGoalHours": 21,
+            "customNotes": "Focus on Quadratic Equations and Organic Chemistry before mid-terms.",
+            "goals": [
+                "Score 95%+ in Mathematics",
+                "Complete Python course",
+                "Improve Chemistry mastery",
+            ],
+            "modulePriorities": {},
+        }
+        cur.execute(
+            "INSERT INTO kv_store (key, value) VALUES (?, ?)",
+            ("student_plan", json.dumps(default_plan)),
+        )
+
+    # Ensure initial mentor guidance exists
+    cur.execute("SELECT COUNT(*) FROM student_guidance")
+    if cur.fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO student_guidance (student_id, student_name, admin_name, message, recommended_pace, recommended_subject) VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (1, "Ananya Sharma", "Aarav Joshi (Admin)", "Great momentum on Programming (91%)! Dedicate 30 extra minutes this week to Chemistry organic functional groups to balance your STEM mastery.", "Balanced", "Chemistry"),
+                (3, "Priya Patel", "Aarav Joshi (Admin)", "Let's switch to a Relaxed pace for 1 week and focus on foundational Algebra and Physics kinematics.", "Relaxed", "Mathematics"),
+            ],
+        )
 
     conn.commit()
     conn.close()
