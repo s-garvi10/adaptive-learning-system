@@ -1,4 +1,6 @@
-const API_BASE = '/api'
+// In development Vite proxies /api to Flask. Production hosts need to point
+// this at the deployed API origin (for example, https://api.example.com/api).
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {

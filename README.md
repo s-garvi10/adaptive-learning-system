@@ -30,3 +30,11 @@ npm.cmd run dev
 ```
 
 Open **`http://localhost:5173`** in your browser.
+
+## Production API URL
+
+The frontend uses the Vite proxy for local development. For a production build,
+set `VITE_API_BASE_URL` to the backend API base URL, including `/api` (for
+example, `https://your-backend.example.com/api`), before running `npm run build`.
+If the frontend and backend share a host with an `/api` reverse proxy, the
+variable can be omitted.
